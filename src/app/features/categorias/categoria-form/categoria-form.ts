@@ -1,6 +1,6 @@
-import { Component, effect, input } from '@angular/core';
+import { Component, effect, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Categoria } from '../../../models/categoria.model';
+import { Categoria, CategoriaInput } from '../../../models/categoria.model';
 import { CategoriaService } from '../../../core/services/categoria.service';
 
 @Component({
@@ -11,39 +11,74 @@ import { CategoriaService } from '../../../core/services/categoria.service';
 })
 export class CategoriaForm {
   categoria = input<Categoria|null>(null);
-  salvou = input<() => void>();
-  cancelou = input<() => void>();
+  salvou = output<void>();
+  cancelou = output<void>();
   erro = '';
 
   formulario = new FormGroup({
     descricao: new FormControl('',{
-      nonNullable: true,
+      nonNullable:true,
       validators:[
-        Validators.required,
-        Validators.minLength(3)
-      ]
-    }),
+      Validators.required,
+      Validators.minLength(3)
+    ]}),  
     tipo: new FormControl<'RECEITA' | 'DESPESA'>(
         'DESPESA',
       { nonNullable: true }
       ),
-    ativo: new FormControl(true, {
+    ativa: new FormControl(true, {
       nonNullable: true
     })
   });
+
   constructor(private categoriaService:CategoriaService){
-    effect(() => {
+    effect(()=>{
       const categoria = this.categoria();
       this.erro = '';
       this.formulario.reset(categoria ? {
         descricao: categoria.descricao,
-        tipo: categoria.tipo,
-        ativo: categoria.ativo
-      } : {
+        tipo:categoria.tipo,
+        ativa: categoria.ativa
+      }:{
         descricao: '',
-        tipo: 'DESPESA',
-        ativo: true
+        tipo:'DESPESA',
+        ativa: true
+      })
+    })
+  }
+  salvar():void {
+    if (this.formulario.invalid){
+      this.formulario.markAllAsTouched();
+      return;
+    }
+    const dados: CategoriaInput = this.formulario.getRawValue();
+    const categoria = this.categoria();
+    if (categoria === null){
+      console.log("Cadastrar!!")
+      this.categoriaService.cadastrar(dados).subscribe({
+        next: ()=>{
+              this.formulario.reset({descricao:'',tipo:'DESPESA',ativa:true});
+              this.salvou.emit();
+        },
+        error: erro => {
+          this.erro = "Ocorreu um erro ao gravar";
+          console.log(erro);
+        }
       });
-    });
+    } else {
+      console.log("Atualizar!!")
+      const atualizada = this.categoriaService
+        .atualizar(categoria.id,dados);
+      if (!atualizada){
+        this.erro = 'Categoria não encontrada para atualização.';
+        return;
+      }
+    }
+  }
+  cancelar():void {
+    this.erro = '';
+    this.formulario.reset({descricao:'',tipo:'DESPESA',ativa:true});
+    this.cancelou.emit();
   }
 }
+
